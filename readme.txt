@@ -5,7 +5,7 @@ Tags: chip, fluentcart, payment
 Requires at least: 6.8
 Tested up to: 7.2
 Requires Plugins: fluent-cart
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 Requires PHP: 7.4
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -44,15 +44,14 @@ For integration details, refer to the [API Documentation](https://docs.chip-in.a
 
 == Changelog ==
 
-= 1.1.0 2026-08-18 =
+= 1.1.1 2026-12-25 =
 
-* Add: DuitNow QR (dnqr) payment method support
-* Add: ShopeePay (shopee_pay) payment method support with legacy razer_shopeepay migration
-* Add: Crypto Coin as payment method option
-* Fix: Correct is_wp_error check in API request handler
-* Fix: Use cryptographically secure passphrase generation for redirect security
-* Update: Tested up to WordPress 7.0
-* Update: Add Requires Plugins fluent-cart
+* Fix: Prevent unauthenticated access to order details through the public checkout order-info endpoint by resolving the order from the current cart and returning only minimal fields.
+* Fix: Limit public return and webhook handling with fixed-window client-IP rate limits and ownership validation before querying CHIP.
+* Fix: Reject refund webhook bodies over 64 KB and preserve already settled transaction state on repeated callbacks.
+* Fix: Harden release workflows by verifying tagged/release commits are on main, passing the release tag via environment, and validating SVN TLS certificates.
+* Update: Compatibility with FluentCart 2.3.5 (use total_amount and remove obsolete hooks/handlers).
+* Update: Tested up to WordPress 7.2.
 
 [See changelog for all versions](https://raw.githubusercontent.com/CHIPAsia/chip-for-fluent-cart/main/changelog.txt).
 

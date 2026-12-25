@@ -1,3 +1,12 @@
+= 1.1.1 2026-12-25 =
+
+* Fix: Prevent unauthenticated access to order details through the public checkout order-info endpoint by resolving the order from the current cart and returning only minimal fields.
+* Fix: Limit public return and webhook handling with fixed-window client-IP rate limits and ownership validation before querying CHIP.
+* Fix: Reject refund webhook bodies over 64 KB and preserve already settled transaction state on repeated callbacks.
+* Fix: Harden release workflows by verifying tagged/release commits are on main, passing the release tag via environment, and validating SVN TLS certificates.
+* Update: Compatibility with FluentCart 2.3.5 (use total_amount and remove obsolete hooks/handlers).
+* Update: Tested up to WordPress 7.2.
+
 = 1.1.0 2026-08-18 =
 
 * Add: DuitNow QR (dnqr) payment method support
