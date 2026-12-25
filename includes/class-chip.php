@@ -71,6 +71,11 @@ class Chip extends AbstractPaymentGateway {
 	const PUBLIC_KEY_OPTION = 'chip-for-fluent-cart-public-key';
 
 	/**
+	 * Maximum accepted webhook body size in bytes.
+	 */
+	const MAX_WEBHOOK_BODY = 65536;
+
+	/**
 	 * DuitNow QR group: legacy (duitnow_qr) and modern (dnqr) identifiers.
 	 *
 	 * Exposed to merchants as a single "DuitNow QR" group controlled by the
@@ -1107,9 +1112,25 @@ class Chip extends AbstractPaymentGateway {
 	 * @return   void
 	 */
 	public function handleIPN() {
+		// Reject an oversized declared body before buffering it.
+		if ( isset( $_SERVER['CONTENT_LENGTH'] ) && (int) $_SERVER['CONTENT_LENGTH'] > self::MAX_WEBHOOK_BODY ) {
+			http_response_code( 413 );
+			exit( 'Payload too large' );
+		}
+
 		// Get raw JSON input directly for webhook signature verification.
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading from php://input for webhook payload.
-		$raw_input = file_get_contents( 'php://input' );
+		$raw_input = file_get_contents( 'php://input', false, null, 0, self::MAX_WEBHOOK_BODY + 1 );
+
+		if ( false === $raw_input ) {
+			http_response_code( 400 );
+			exit( 'Unable to read request body' );
+		}
+
+		if ( strlen( $raw_input ) > self::MAX_WEBHOOK_BODY ) {
+			http_response_code( 413 );
+			exit( 'Payload too large' );
+		}
 
 		if ( empty( $raw_input ) ) {
 			http_response_code( 400 );
@@ -1336,19 +1357,26 @@ class Chip extends AbstractPaymentGateway {
 	 * Required by FluentCart's PaymentGatewayInterface.
 	 *
 	 * @since    1.0.0
-	 * @param    array $data    Data array containing order_id.
+	 * @param    array $data    Request data (untrusted; the order is resolved from the current cart).
 	 * @return   array|\WP_Error   Order info array or WP_Error if not found.
 	 */
 	public function getOrderInfo( array $data ) {
-		$order_id = $data['order_id'] ?? '';
-		$order    = Order::where( 'uuid', $order_id )->first();
+		// $data is intentionally ignored; resolve the order from the current cart.
+		// Resolve the order from the caller's current cart instead of trusting
+		// an order_id/uuid supplied in the public request.
+		$cart = \FluentCart\App\Helpers\CartHelper::getCart();
+		if ( ! $cart || empty( $cart->order_id ) ) {
+			return new \WP_Error( 'order_not_found', 'Order not found' );
+		}
+
+		$order = Order::where( 'id', (int) $cart->order_id )->first();
 
 		if ( ! $order ) {
 			return new \WP_Error( 'order_not_found', 'Order not found' );
 		}
 
+		// Return only the minimal non-PII fields the checkout client needs.
 		return array(
-			'order'    => $order,
 			'total'    => $order->total,
 			'currency' => $order->currency,
 			'status'   => $order->status,

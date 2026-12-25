@@ -7,18 +7,32 @@ on:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    environment: wordpress-org
+    permissions:
+      contents: write
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Guard the release ref
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::Release $GITHUB_REF does not point at a commit on main; refusing to build a release zip."
+            exit 1
+          fi
       
       - name: Create zip file
         run: |
           git archive HEAD --format=zip --output=chip-for-fluentcart.zip
       
       - name: Upload release asset
-        run: |
-          gh release upload "${{ github.event.release.tag_name }}" chip-for-fluentcart.zip --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" chip-for-fluentcart.zip --clobber
 

@@ -9,10 +9,23 @@ jobs:
   deploy:
     name: Upload files
     runs-on: ubuntu-latest
+    environment: wordpress-org
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout Git repo
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Guard the tag ref
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::Tag $GITHUB_REF does not point at a commit on main; refusing to upload."
+            exit 1
+          fi
 
       - name: Check if SVN credentials exist
         id: check-svn
@@ -48,7 +61,7 @@ jobs:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         run: |
-          svn checkout --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --non-interactive --trust-server-cert https://plugins.svn.wordpress.org/chip-for-fluent-cart/ svn-tags
+          svn checkout --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --non-interactive https://plugins.svn.wordpress.org/chip-for-fluent-cart/ svn-tags
 
       - name: Check for version conflict
         if: steps.check-svn.outputs.skip != 'true'
@@ -91,4 +104,4 @@ jobs:
           svn commit -m "$COMMIT_MSG" \
             --username "$SVN_USERNAME" \
             --password "$SVN_PASSWORD" \
-            --non-interactive --trust-server-cert
+            --non-interactive
