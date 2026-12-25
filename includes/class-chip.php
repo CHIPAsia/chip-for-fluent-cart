@@ -114,11 +114,6 @@ class Chip extends AbstractPaymentGateway {
 	 * @since    1.0.0
 	 */
 	public function boot() {
-		add_action( 'fluent_cart/payment_paid', array( $this, 'handlePaymentPaid' ), 10, 1 );
-
-		// Register settings filter.
-		add_filter( 'fluent_cart/payment_methods/chip_settings', array( $this, 'getSettings' ) );
-
 		// Register transaction receipt URL filter.
 		add_filter( 'fluent_cart/transaction/url_chip', array( $this, 'getTransactionReceiptUrl' ), 10, 2 );
 	}
@@ -1377,7 +1372,7 @@ class Chip extends AbstractPaymentGateway {
 
 		// Return only the minimal non-PII fields the checkout client needs.
 		return array(
-			'total'    => $order->total,
+			'total'    => $order->total_amount,
 			'currency' => $order->currency,
 			'status'   => $order->status,
 		);
