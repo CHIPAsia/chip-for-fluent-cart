@@ -14,14 +14,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use FluentCart\Api\Resource\OrderResource;
-use FluentCart\App\Events\Order\OrderStatusUpdated;
-use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Helpers\StatusHelper;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderMeta;
 use FluentCart\App\Models\OrderTransaction;
-use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
 use FluentCart\App\Modules\PaymentMethods\Core\BaseGatewaySettings;
 use FluentCart\App\Services\Payments\PaymentInstance;
@@ -775,84 +772,6 @@ class Chip extends AbstractPaymentGateway {
 		$final      = array_merge( $final, $resolved_dnqr, $resolved_shopee );
 
 		return $final;
-	}
-
-	/**
-	 * Handle payment paid event.
-	 *
-	 * Updates order status to completed for digital products.
-	 *
-	 * @since    1.0.0
-	 * @param    array $params    Payment parameters including order data.
-	 * @return   void
-	 */
-	public function handlePaymentPaid( $params ) {
-		$order_id = Arr::get( $params, 'order.id' );
-		// Get the order with the id.
-		$order = OrderResource::getQuery()->find( $order_id );
-
-		if ( ! $order ) {
-			return;
-		}
-
-		$order_status     = Arr::get( $params, 'order.status' );
-		$fulfillment_type = Arr::get( $params, 'order.fulfillment_type' );
-		$payment_method   = Arr::get( $params, 'order.payment_method' );
-
-		// If new status is processing and payment_method is chip and fulfillment_type is digital then make it completed.
-		if ( Status::ORDER_PROCESSING === $order_status && 'chip' === $payment_method && 'digital' === $fulfillment_type ) {
-			$order->status       = Status::ORDER_COMPLETED;
-			$order->completed_at = DateTime::gmtNow();
-			$order->save();
-
-			$action_activity = array(
-				'title'   => __( 'Order status updated', 'chip-for-fluent-cart' ),
-				/* translators: %1$s: old order status, %2$s: new order status */
-				'content' => sprintf( __( 'Order status has been updated from %1$s to %2$s', 'chip-for-fluent-cart' ), $order_status, $order->status ),
-			);
-
-			( new OrderStatusUpdated( $order, $order_status, 'completed', true, $action_activity, 'order_status' ) )->dispatch();
-
-			$this->maybeUpdateSubscription( $params );
-
-		} elseif ( Status::ORDER_PROCESSING === $order_status && 'chip' === $payment_method && 'physical' === $fulfillment_type ) {
-			$this->maybeUpdateSubscription( $params );
-		}
-	}
-
-	/**
-	 * Maybe update subscription status.
-	 *
-	 * Updates subscription status to active if order is processing or completed.
-	 *
-	 * @since    1.0.0
-	 * @param    array $params    Order parameters.
-	 * @return   void
-	 */
-	public function maybeUpdateSubscription( $params ) {
-		$order        = Arr::get( $params, 'order' );
-		$order_id     = Arr::get( $params, 'order.id' );
-		$order_status = Arr::get( $params, 'order.status' );
-
-		if ( ! $order ) {
-			return;
-		}
-
-		if ( ! in_array( $order_status, array( Status::ORDER_PROCESSING, Status::ORDER_COMPLETED ), true ) ) {
-			return;
-		}
-
-		// Search in subscription table with order id get every subscription.
-		$subscriptions = Subscription::query()->where( 'parent_order_id', $order_id )->get();
-
-		// Update subscription status.
-		foreach ( $subscriptions as $subscription ) {
-			if ( 'active' === $subscription->status ) {
-				continue;
-			}
-			$subscription->status = 'active';
-			$subscription->save();
-		}
 	}
 
 	/**
