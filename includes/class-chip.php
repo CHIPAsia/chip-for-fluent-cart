@@ -23,7 +23,6 @@ use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
 use FluentCart\App\Modules\PaymentMethods\Core\BaseGatewaySettings;
 use FluentCart\App\Services\Payments\PaymentInstance;
 use FluentCart\App\Vite;
-use FluentCart\Framework\Support\Arr;
 
 /**
  * Class Chip
