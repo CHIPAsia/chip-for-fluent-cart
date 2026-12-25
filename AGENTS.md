@@ -48,7 +48,7 @@ The plugin registers itself as a FluentCart custom payment method. Understanding
 
 1. **Registration** (`chip-for-fluent-cart.php:32-50`): Hooks into `fluent_cart/register_payment_methods` to register the gateway. Requires `fluent_cart_api()` to exist (FluentCart active).
 2. **Gateway Instance** (`includes/class-chip.php`): Extends `AbstractPaymentGateway`. The constructor receives a `ChipSettingsBase` instance for configuration.
-3. **Boot** (`class-chip.php:87-95`): Hooks into `fluent_cart/payment_paid`, settings filters, and transaction URL filters.
+3. **Boot** (`includes/class-chip.php:112-115`): Hooks into the `fluent_cart/transaction/url_chip` transaction URL filter.
 4. **Payment Flow**:
    - Checkout calls `makePaymentFromPaymentInstance()` which builds payment data and calls `processPayment()`
    - `processPayment()` uses `ChipFluentCartApi` to create a CHIP purchase
