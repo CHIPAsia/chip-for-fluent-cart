@@ -71,6 +71,7 @@ CHIP for FluentCart is a WordPress plugin that registers CHIP as a payment metho
 - invariants:
   - I1 A tag-triggered WordPress.org upload packages the checked-out commit, accepts only the `fluentcart-upload-vX.Y.Z` tag pattern, and verifies the tagged commit is an ancestor of `main` before committing to SVN. Enforced: `.github/workflows/fluentcart.upload.yml`.
   - I2 The stable-release workflow is manual (`workflow_dispatch`), runs only from `refs/heads/main`, and the release-zip workflow checks that the release tag's commit is an ancestor of `main` before building and uploading the asset. Enforced: `.github/workflows/fluentcart.yml`, `.github/workflows/release-zip.yml`.
+- caveat: these guards execute the workflow file from the tagged or dispatched ref, so a commit that edits the workflow can remove them. The effective external gate is GitHub environment protection (required reviewers/deployment branch rules) on `wordpress-org` and tag protection, configured in repository settings outside this file. (assumed until configured)
 - sinks: WordPress.org SVN commits and tags, GitHub release asset uploads.
 
 ## Global invariants

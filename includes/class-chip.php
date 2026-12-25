@@ -1122,7 +1122,12 @@ class Chip extends AbstractPaymentGateway {
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading from php://input for webhook payload.
 		$raw_input = file_get_contents( 'php://input', false, null, 0, self::MAX_WEBHOOK_BODY + 1 );
 
-		if ( false === $raw_input || strlen( $raw_input ) > self::MAX_WEBHOOK_BODY ) {
+		if ( false === $raw_input ) {
+			http_response_code( 400 );
+			exit( 'Unable to read request body' );
+		}
+
+		if ( strlen( $raw_input ) > self::MAX_WEBHOOK_BODY ) {
 			http_response_code( 413 );
 			exit( 'Payload too large' );
 		}
@@ -1356,8 +1361,7 @@ class Chip extends AbstractPaymentGateway {
 	 * @return   array|\WP_Error   Order info array or WP_Error if not found.
 	 */
 	public function getOrderInfo( array $data ) {
-		unset( $data );
-
+		// $data is intentionally ignored; resolve the order from the current cart.
 		// Resolve the order from the caller's current cart instead of trusting
 		// an order_id/uuid supplied in the public request.
 		$cart = \FluentCart\App\Helpers\CartHelper::getCart();
