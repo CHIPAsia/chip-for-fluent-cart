@@ -3,7 +3,7 @@
 Contributors: chipasia, wanzulnet
 Tags: chip, fluentcart, payment
 Requires at least: 6.8
-Tested up to: 7.0
+Tested up to: 7.2
 Requires Plugins: fluent-cart
 Stable tag: 1.1.0
 Requires PHP: 7.4
