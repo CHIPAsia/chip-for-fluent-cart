@@ -14,19 +14,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use FluentCart\Api\Resource\OrderResource;
-use FluentCart\App\Events\Order\OrderStatusUpdated;
-use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Helpers\StatusHelper;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderMeta;
 use FluentCart\App\Models\OrderTransaction;
-use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
 use FluentCart\App\Modules\PaymentMethods\Core\BaseGatewaySettings;
 use FluentCart\App\Services\Payments\PaymentInstance;
 use FluentCart\App\Vite;
-use FluentCart\Framework\Support\Arr;
 
 /**
  * Class Chip
@@ -71,6 +67,11 @@ class Chip extends AbstractPaymentGateway {
 	const PUBLIC_KEY_OPTION = 'chip-for-fluent-cart-public-key';
 
 	/**
+	 * Maximum accepted webhook body size in bytes.
+	 */
+	const MAX_WEBHOOK_BODY = 65536;
+
+	/**
 	 * DuitNow QR group: legacy (duitnow_qr) and modern (dnqr) identifiers.
 	 *
 	 * Exposed to merchants as a single "DuitNow QR" group controlled by the
@@ -109,11 +110,6 @@ class Chip extends AbstractPaymentGateway {
 	 * @since    1.0.0
 	 */
 	public function boot() {
-		add_action( 'fluent_cart/payment_paid', array( $this, 'handlePaymentPaid' ), 10, 1 );
-
-		// Register settings filter.
-		add_filter( 'fluent_cart/payment_methods/chip_settings', array( $this, 'getSettings' ) );
-
 		// Register transaction receipt URL filter.
 		add_filter( 'fluent_cart/transaction/url_chip', array( $this, 'getTransactionReceiptUrl' ), 10, 2 );
 	}
@@ -778,84 +774,6 @@ class Chip extends AbstractPaymentGateway {
 	}
 
 	/**
-	 * Handle payment paid event.
-	 *
-	 * Updates order status to completed for digital products.
-	 *
-	 * @since    1.0.0
-	 * @param    array $params    Payment parameters including order data.
-	 * @return   void
-	 */
-	public function handlePaymentPaid( $params ) {
-		$order_id = Arr::get( $params, 'order.id' );
-		// Get the order with the id.
-		$order = OrderResource::getQuery()->find( $order_id );
-
-		if ( ! $order ) {
-			return;
-		}
-
-		$order_status     = Arr::get( $params, 'order.status' );
-		$fulfillment_type = Arr::get( $params, 'order.fulfillment_type' );
-		$payment_method   = Arr::get( $params, 'order.payment_method' );
-
-		// If new status is processing and payment_method is chip and fulfillment_type is digital then make it completed.
-		if ( Status::ORDER_PROCESSING === $order_status && 'chip' === $payment_method && 'digital' === $fulfillment_type ) {
-			$order->status       = Status::ORDER_COMPLETED;
-			$order->completed_at = DateTime::gmtNow();
-			$order->save();
-
-			$action_activity = array(
-				'title'   => __( 'Order status updated', 'chip-for-fluent-cart' ),
-				/* translators: %1$s: old order status, %2$s: new order status */
-				'content' => sprintf( __( 'Order status has been updated from %1$s to %2$s', 'chip-for-fluent-cart' ), $order_status, $order->status ),
-			);
-
-			( new OrderStatusUpdated( $order, $order_status, 'completed', true, $action_activity, 'order_status' ) )->dispatch();
-
-			$this->maybeUpdateSubscription( $params );
-
-		} elseif ( Status::ORDER_PROCESSING === $order_status && 'chip' === $payment_method && 'physical' === $fulfillment_type ) {
-			$this->maybeUpdateSubscription( $params );
-		}
-	}
-
-	/**
-	 * Maybe update subscription status.
-	 *
-	 * Updates subscription status to active if order is processing or completed.
-	 *
-	 * @since    1.0.0
-	 * @param    array $params    Order parameters.
-	 * @return   void
-	 */
-	public function maybeUpdateSubscription( $params ) {
-		$order        = Arr::get( $params, 'order' );
-		$order_id     = Arr::get( $params, 'order.id' );
-		$order_status = Arr::get( $params, 'order.status' );
-
-		if ( ! $order ) {
-			return;
-		}
-
-		if ( ! in_array( $order_status, array( Status::ORDER_PROCESSING, Status::ORDER_COMPLETED ), true ) ) {
-			return;
-		}
-
-		// Search in subscription table with order id get every subscription.
-		$subscriptions = Subscription::query()->where( 'parent_order_id', $order_id )->get();
-
-		// Update subscription status.
-		foreach ( $subscriptions as $subscription ) {
-			if ( 'active' === $subscription->status ) {
-				continue;
-			}
-			$subscription->status = 'active';
-			$subscription->save();
-		}
-	}
-
-	/**
 	 * Get script sources to enqueue for checkout.
 	 *
 	 * @since    1.0.0
@@ -1107,9 +1025,25 @@ class Chip extends AbstractPaymentGateway {
 	 * @return   void
 	 */
 	public function handleIPN() {
+		// Reject an oversized declared body before buffering it.
+		if ( isset( $_SERVER['CONTENT_LENGTH'] ) && (int) $_SERVER['CONTENT_LENGTH'] > self::MAX_WEBHOOK_BODY ) {
+			http_response_code( 413 );
+			exit( 'Payload too large' );
+		}
+
 		// Get raw JSON input directly for webhook signature verification.
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading from php://input for webhook payload.
-		$raw_input = file_get_contents( 'php://input' );
+		$raw_input = file_get_contents( 'php://input', false, null, 0, self::MAX_WEBHOOK_BODY + 1 );
+
+		if ( false === $raw_input ) {
+			http_response_code( 400 );
+			exit( 'Unable to read request body' );
+		}
+
+		if ( strlen( $raw_input ) > self::MAX_WEBHOOK_BODY ) {
+			http_response_code( 413 );
+			exit( 'Payload too large' );
+		}
 
 		if ( empty( $raw_input ) ) {
 			http_response_code( 400 );
@@ -1336,20 +1270,27 @@ class Chip extends AbstractPaymentGateway {
 	 * Required by FluentCart's PaymentGatewayInterface.
 	 *
 	 * @since    1.0.0
-	 * @param    array $data    Data array containing order_id.
+	 * @param    array $data    Request data (untrusted; the order is resolved from the current cart).
 	 * @return   array|\WP_Error   Order info array or WP_Error if not found.
 	 */
 	public function getOrderInfo( array $data ) {
-		$order_id = $data['order_id'] ?? '';
-		$order    = Order::where( 'uuid', $order_id )->first();
+		// $data is intentionally ignored; resolve the order from the current cart.
+		// Resolve the order from the caller's current cart instead of trusting
+		// an order_id/uuid supplied in the public request.
+		$cart = \FluentCart\App\Helpers\CartHelper::getCart();
+		if ( ! $cart || empty( $cart->order_id ) ) {
+			return new \WP_Error( 'order_not_found', 'Order not found' );
+		}
+
+		$order = Order::where( 'id', (int) $cart->order_id )->first();
 
 		if ( ! $order ) {
 			return new \WP_Error( 'order_not_found', 'Order not found' );
 		}
 
+		// Return only the minimal non-PII fields the checkout client needs.
 		return array(
-			'order'    => $order,
-			'total'    => $order->total,
+			'total'    => $order->total_amount,
 			'currency' => $order->currency,
 			'status'   => $order->status,
 		);
